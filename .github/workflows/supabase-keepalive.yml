@@ -1,0 +1,40 @@
+name: Supabase Keepalive (Anti-Pausa)
+
+on:
+  schedule:
+    # A cada 3 dias as 11:00 UTC (08:00 BRT)
+    - cron: '0 11 */3 * *'
+  workflow_dispatch:
+
+jobs:
+  ping-supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fazer GET leve na tabela estabelecimentos
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "Configure os secrets SUPABASE_URL e SUPABASE_ANON_KEY no repositorio."
+            exit 1
+          fi
+          case "$SUPABASE_ANON_KEY" in
+            sb_*)
+              HTTP_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" \
+                "${SUPABASE_URL%/}/rest/v1/estabelecimentos?select=id&limit=1" \
+                -H "apikey: ${SUPABASE_ANON_KEY}")
+              ;;
+            *)
+              HTTP_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" \
+                "${SUPABASE_URL%/}/rest/v1/estabelecimentos?select=id&limit=1" \
+                -H "apikey: ${SUPABASE_ANON_KEY}" \
+                -H "Authorization: Bearer ${SUPABASE_ANON_KEY}")
+              ;;
+          esac
+          echo "HTTP Status: ${HTTP_STATUS}"
+          if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
+            echo "Falha ao manter Supabase ativo."
+            exit 1
+          fi
+
